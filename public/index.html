@@ -1,0 +1,85 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OWS Wallet</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0a0a0f;color:#e2e8f0;display:flex;flex-direction:column;align-items:center;padding:32px 16px;min-height:100vh}
+h1{font-size:2rem;font-weight:800;background:linear-gradient(135deg,#6366f1,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:4px}
+p.sub{color:#64748b;font-size:.85rem;margin-bottom:24px}
+.card{background:#13131a;border:1px solid #1e1e2e;border-radius:14px;padding:18px;width:100%;max-width:600px;margin-bottom:14px}
+.card h3{font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:#6366f1;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;background:#0a0a0f;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+.badge{font-size:.65rem;font-weight:700;padding:2px 8px;border-radius:99px;background:#6366f1;color:#fff}
+.addr{font-family:monospace;font-size:.72rem;color:#94a3b8}
+.chat{width:100%;max-width:600px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px;min-height:120px}
+.msg{padding:12px 16px;border-radius:12px;max-width:88%;line-height:1.6;font-size:.9rem;white-space:pre-wrap}
+.user{background:#6366f1;align-self:flex-end;color:#fff}
+.bot{background:#13131a;border:1px solid #1e1e2e;align-self:flex-start}
+.bot code{background:#0a0a0f;padding:1px 5px;border-radius:4px;color:#06b6d4;font-size:.82em}
+.blocked{border-color:#ef4444!important}
+.simulated{border-color:#22c55e!important}
+.chips{display:flex;flex-wrap:wrap;gap:8px;width:100%;max-width:600px;margin-bottom:10px}
+.chip{background:#13131a;border:1px solid #1e1e2e;border-radius:99px;padding:5px 13px;font-size:.78rem;cursor:pointer;color:#94a3b8;transition:.15s}
+.chip:hover{border-color:#6366f1;color:#e2e8f0}
+.bar{display:flex;gap:8px;width:100%;max-width:600px}
+#inp{flex:1;background:#13131a;border:1px solid #1e1e2e;border-radius:10px;padding:13px 16px;color:#e2e8f0;font-size:.92rem;outline:none}
+#inp:focus{border-color:#6366f1}
+#btn{background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;border-radius:10px;padding:13px 20px;color:#fff;font-weight:700;cursor:pointer}
+#btn:disabled{opacity:.5}
+</style></head><body>
+<h1>⚡ OWS Wallet</h1>
+<p class="sub">Natural Language · Keyless Signing · Policy-Gated</p>
+
+<div class="card"><h3>🔐 Vault</h3><div id="accs"><div class="addr" style="color:#64748b">Loading...</div></div></div>
+
+<div class="chips">
+  <span class="chip" onclick="fill('What is my EVM address?')">📍 EVM address</span>
+  <span class="chip" onclick="fill('Send 0.01 ETH to 0x742d35Cc6634C0532925a3b8D4C9C0A2C9b4D8e1')">💸 Send ETH</span>
+  <span class="chip" onclick="fill('Send 5 USDC to 0x742d35Cc6634C0532925a3b8D4C9C0A2C9b4D8e1')">🪙 Send USDC</span>
+  <span class="chip" onclick="fill('My Solana address?')">🌞 Solana</span>
+</div>
+
+<div class="chat" id="chat">
+  <div class="msg bot">👋 Type commands like "Send 10 USDC to 0x..." or "Check my balance".<br><br>🔐 Keys stay encrypted — OWS signs, AI never sees them.</div>
+</div>
+
+<div class="bar">
+  <input id="inp" placeholder='Send 10 USDC to 0x...' />
+  <button id="btn" onclick="go()">Send ⚡</button>
+</div>
+
+<script>
+async function loadWallet(){
+  const el=document.getElementById('accs');
+  try{
+    const d=await(await fetch('/api/info')).json();
+    if(d.ok&&d.wallet?.accounts?.length){
+      el.innerHTML=d.wallet.accounts.slice(0,4).map(a=>
+        `<div class="row"><span class="badge">${(a.chainType||'?').toUpperCase()}</span><span class="addr">${a.address?.slice(0,22)}...${a.address?.slice(-6)}</span></div>`
+      ).join('');
+    } else { el.innerHTML='<div class="addr" style="color:#ef4444">⚠️ Run: ows wallet create my-agent</div>'; }
+  }catch{el.innerHTML='<div class="addr" style="color:#64748b">Connection error</div>';}
+}
+function fill(t){document.getElementById('inp').value=t;document.getElementById('inp').focus();}
+function addMsg(t,cls,x=''){
+  const c=document.getElementById('chat');
+  const m=document.createElement('div');
+  m.className=`msg ${cls} ${x}`;
+  m.innerHTML=t.replace(/`([^`]+)`/g,'<code>$1</code>');
+  c.appendChild(m);c.scrollTop=c.scrollHeight;
+}
+async function go(){
+  const inp=document.getElementById('inp');
+  const t=inp.value.trim();if(!t)return;
+  inp.value='';document.getElementById('btn').disabled=true;
+  addMsg(t,'user');
+  try{
+    const d=await(await fetch('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:t})})).json();
+    addMsg(d.reply||d.error||'No response','bot',d.blocked?'blocked':d.simulated?'simulated':'');
+  }catch(e){addMsg('❌ '+e.message,'bot');}
+  document.getElementById('btn').disabled=false;inp.focus();
+}
+document.getElementById('inp').addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+loadWallet();
+</script>
+</body></html>
